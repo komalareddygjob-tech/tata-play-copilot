@@ -103,3 +103,43 @@ Grid searches used 5-fold stratified cross-validation on the training rows only.
 | Random forest | n_estimators in {50, 100, 150}, max_depth in {3, 4, 5, 6, 8}, max_features in {3, 4, 5} (45 combinations, 225 fits) | max_depth = 8, max_features = 5, n_estimators = 100 | 0.434 (0.060) |
 
 Cross-validation averages over five different slices of the training data, so the score is less dependent on one lucky or unlucky split. The forest's larger standard deviation shows its score varies more between folds.
+### Threshold choice and test result
+Thresholds from 0.10 to 0.90 in steps of 0.05 were tried on the validation set. The cheapest threshold for each model was:
+
+| Model | Validation threshold | Validation cost (INR) |
+|---|---|---|
+| Logistic regression (C = 100) | 0.20 | 56,400 |
+| Random forest (max_depth 8, max_features 5, 100 trees) | 0.30 | 51,900 |
+
+The random forest had the lower validation cost, so it was selected. The test set was then used once, with both thresholds fixed:
+
+| Model | Threshold | TN | FP | FN | TP | Precision | Recall | F1 | Cost (INR) | Cost as % of no action |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Random forest | 0.30 | 311 | 66 | 29 | 74 | 0.529 | 0.718 | 0.609 | 54,600 | 44% |
+| Logistic regression | 0.20 | 275 | 102 | 17 | 86 | 0.457 | 0.835 | 0.591 | 51,000 | 41% |
+
+Reference policies on the test set: no action costs INR 123,600 (103 churners × 1,200), and offering everybody costs INR 113,100 (377 non-churners × 300).
+
+The selected random forest meets all three test bars: cost INR 54,600 is below the limit of INR 74,160 (60% of no action), recall 0.718 is at least 0.55, and F1 0.609 is at least 0.50.
+
+**Why the random forest:** It had the lower validation cost (INR 51,900 against INR 56,400), and the choice was made on validation only. It also meets the test bars. The logistic regression would have cost INR 3,600 less on the test set, but picking it for that reason would mean choosing on the test set. The validation gap of INR 4,500 is small, within the ±INR 5,000 noise expected between libraries, so the two models are close. The logistic regression is easier to explain: each coefficient gives a direction, which the retention desk can act on. The forest gives importance rankings but not directions, so its findings are harder to explain. For that reason the logistic regression's coefficients should be shown to the desk alongside the forest's results.
+
+### Feature readings
+Random forest importances (top five) and logistic regression coefficients. Coefficients are per one standard deviation change, because the features are scaled.
+
+| Feature | Random forest importance | Logistic regression coefficient | Business reading |
+|---|---|---|---|
+| num__support_calls_90d | 0.198 | +1.07 | More support calls in the last 90 days go with higher churn risk, which suggests unresolved problems. |
+| num__recency_days | 0.090 | not reported | Time since the last successful recharge is the second most useful signal. Direction not measured here. |
+| num__tenure_months | 0.082 | -0.51 | Longer-standing subscribers are less likely to leave. |
+| num__n_success_6m | 0.079 | not reported | Successful recharges in the last six months carry signal. Direction not measured here. |
+| num__hd_hours_per_week | 0.067 | not reported | HD viewing is an engagement signal. Direction not measured here. |
+| num__n_failed_6m | not in top five | +0.21 | More failed recharges go with higher churn risk, which points to payment friction. |
+
+### Order in which the data was used
+1. **Split first:** 20% of the rows (480 subscribers) were set aside as the test set before any modelling. They were not used for any other purpose.
+2. **Training rows (1,440):** the imputers, scalers and encoders were fitted here, and the grid searches ran cross-validation within these rows only.
+3. **Validation rows (480):** the model and alert threshold were chosen here, by cost.
+4. **Test rows (480):** used once, after the model and threshold were fixed. The scores were written to `outputs/test_scores.csv`.
+
+No imputer, scaler, encoder or threshold search saw test rows. The final model was not refitted on training and validation rows together, so the test scores come from the same model that was chosen on validation.
