@@ -244,4 +244,13 @@ Predictions use the Ridge pipeline on the 480 test subscribers from Part B, incl
 - Sum of revenue at risk across the 15: INR 8,689.90
 - Churned among the 15: 12 of 15 (base rate 21%)
 
-This list is built from test-set subscribers whose outcome is already known, so it illustrates the method and is not a forward-looking evaluation.
+
+## Part D, Task 1: Chat client with retry
+
+`llm_client.py` sends chat requests to the API and returns the reply text.
+
+### Modes
+- **Default (mock):** requests go to the offline `mock_llm.post`. No internet or key is needed.
+- **Live:** run with `LLM_MODE=live`. The same payload is sent with `requests.post` to the OpenRouter endpoint. The key is read from the `OPENROUTER_API_KEY` environment variable and is never stored in a file.
+
+
