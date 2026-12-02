@@ -68,3 +68,29 @@ The training set fits the models and preprocessing. The validation set compares 
 
 ### Preprocessing
 The scaler's tenure mean (22.65) differs from the full-data mean (22.46) because it is learned from the 1,440 training rows only, which keeps validation and test rows out of preprocessing.
+### Baseline, simple models and overfitting
+Validation set results (churn class):
+
+| Model | Train acc | Val acc | Precision | Recall | Val F1 |
+|---|---|---|---|---|---|
+| Majority class (always stays) | - | 0.785 | - | - | 0.000 |
+| Logistic regression | - | 0.833 | 0.646 | 0.495 | 0.560 |
+| Decision tree (unrestricted) | 1.000 | - | - | - | 0.459 |
+| Random forest (default) | 1.000 | - | - | - | 0.509 |
+
+Decision tree depth sweep:
+
+| max_depth | Train acc | Val F1 |
+|---|---|---|
+| 1 | 0.815 | 0.434 |
+| 2 | 0.832 | 0.413 |
+| 3 | 0.839 | 0.408 |
+| 4 | 0.844 | 0.422 |
+| 5 | 0.863 | 0.529 |
+| 6 | 0.883 | 0.545 |
+| 7 | 0.908 | 0.502 |
+| 8 | 0.924 | 0.489 |
+| 9 | 0.944 | 0.461 |
+| 10 | 0.957 | 0.440 |
+
+Training accuracy keeps rising with depth while validation F1 peaks at depth 6 and then falls, so the widening gap shows the tree is memorising training rows instead of learning patterns that carry over to new subscribers. A greedy tree picks the best split at each node with no look-ahead and keeps splitting until the leaves are nearly pure, so deep down it fits noise in tiny groups of rows.
