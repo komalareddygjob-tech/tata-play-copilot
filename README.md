@@ -135,7 +135,8 @@ Reference policies on the test set: no action costs INR 123,600 (103 churners ×
 
 The selected random forest meets all three test bars: cost INR 54,600 is below the limit of INR 74,160 (60% of no action), recall 0.718 is at least 0.55, and F1 0.609 is at least 0.50.
 
-**Why the random forest:** It had the lower validation cost (INR 51,900 against INR 56,400), and the choice was made on validation only. It also meets the test bars. The logistic regression would have cost INR 3,600 less on the test set, but picking it for that reason would mean choosing on the test set. The validation gap of INR 4,500 is small, within the ±INR 5,000 noise expected between libraries, so the two models are close. The logistic regression is easier to explain: each coefficient gives a direction, which the retention desk can act on. The forest gives importance rankings but not directions, so its findings are harder to explain. For that reason the logistic regression's coefficients should be shown to the desk alongside the forest's results.
+**Why the random forest:** It had the lower validation cost (INR 51,900 against INR 56,400), and that choice was made on validation only, before the test set was used. It also clears all three test bars. The logistic regression would have been INR 3,600 cheaper on the test set, but choosing it for that reason would mean selecting on the test set. The logistic regression is easier to explain, because each coefficient gives a direction the retention desk can act on, while the forest gives only importance rankings, so its findings should be shown alongside the coefficients.
+
 
 ### Feature readings
 Random forest importances (top five) and logistic regression coefficients. Coefficients are per one standard deviation change, because the features are scaled.
