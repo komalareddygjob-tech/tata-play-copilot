@@ -47,3 +47,24 @@ To find the top spender per city, use `ROW_NUMBER()`. `RANK()` and `DENSE_RANK()
 ### Missing values
 
 No missing value was filled in Part A. Imputation belongs in the Part B pipeline, after the train/test split, so that test rows cannot affect the fill values.
+## Part B: Churn Prediction
+
+### Framing
+| Question | Answer |
+|---|---|
+| Decision the prediction drives | Which subscribers get a retention offer before April 2026 |
+| Who acts, and what they do differently | The retention desk contacts and offers deals to flagged subscribers, and doesn't contact the rest |
+| Target column | `churned` |
+| Number, category or absent | Category (binary: 1 = cancels, 0 = stays), so this is classification |
+| Cost of a wrong prediction | Missed churner: INR 1,200. Needless offer: INR 300 |
+
+Class balance: 514 of 2,400 subscribers churn (21.42%).
+
+### Split
+The training set fits the models and preprocessing. The validation set compares models and chooses thresholds. The test set is used only once, at the end, to report the selected model's result.
+
+### Leakage
+`closure_request_logged` and `next_cycle_recharge_inr` are only known after the customer has decided to leave, so they don't exist at prediction time. The leaky model's F1 of 0.961 comes from columns that record the outcome, so it is reading the answer rather than predicting it. Without them, F1 falls to about 0.51.
+
+### Preprocessing
+The scaler's tenure mean (22.65) differs from the full-data mean (22.46) because it is learned from the 1,440 training rows only, which keeps validation and test rows out of preprocessing.
