@@ -94,3 +94,12 @@ Decision tree depth sweep:
 | 10 | 0.957 | 0.440 |
 
 Training accuracy keeps rising with depth while validation F1 peaks at depth 6 and then falls, so the widening gap shows the tree is memorising training rows instead of learning patterns that carry over to new subscribers. A greedy tree picks the best split at each node with no look-ahead and keeps splitting until the leaves are nearly pure, so deep down it fits noise in tiny groups of rows.
+### Cross-validated tuning
+Grid searches used 5-fold stratified cross-validation on the training rows only. The validation and test sets were not used for tuning.
+
+| Model | Grid | Best parameters | Mean CV F1 (std) |
+|---|---|---|---|
+| Logistic regression | C in {0.01, 0.1, 1, 10, 100} (5 combinations, 25 fits) | C = 100 | 0.507 (0.035) |
+| Random forest | n_estimators in {50, 100, 150}, max_depth in {3, 4, 5, 6, 8}, max_features in {3, 4, 5} (45 combinations, 225 fits) | max_depth = 8, max_features = 5, n_estimators = 100 | 0.434 (0.060) |
+
+Cross-validation averages over five different slices of the training data, so the score is less dependent on one lucky or unlucky split. The forest's larger standard deviation shows its score varies more between folds.
