@@ -64,10 +64,23 @@ Class balance: 514 of 2,400 subscribers churn (21.42%).
 The training set fits the models and preprocessing. The validation set compares models and chooses thresholds. The test set is used only once, at the end, to report the selected model's result.
 
 ### Leakage
-`closure_request_logged` and `next_cycle_recharge_inr` are only known after the customer has decided to leave, so they don't exist at prediction time. The leaky model's F1 of 0.961 comes from columns that record the outcome, so it is reading the answer rather than predicting it. Without them, F1 falls to about 0.51.
+Leakage experiment (RandomForest, n_estimators=100, random_state=42, validation set, default 0.5 threshold):
+
+| Features | Accuracy | Churn F1 |
+|---|---|---|
+| With `closure_request_logged` and `next_cycle_recharge_inr` | 0.983 | 0.961 |
+| Without them (used in the model) | 0.823 | 0.509 |
+
 
 ### Preprocessing
-The scaler's tenure mean (22.65) differs from the full-data mean (22.46) because it is learned from the 1,440 training rows only, which keeps validation and test rows out of preprocessing.
+
+One `ColumnTransformer` handles all features: numeric columns get median imputation then standard scaling, and categorical columns get most-frequent imputation then one-hot encoding (`handle_unknown="ignore"`). It was fitted on the 1,440 training rows only, and every model is a pipeline that contains it.
+
+- Output columns after encoding: 31
+- Median age learned by the imputer: 38.0
+- Mean of `tenure_months` learned by the scaler: 22.65, against a full-data mean of 22.46. The scaler saw only training rows, so the two differ; the gap shows that the full-data figure would have used validation and test rows.
+- Missing values after the transform: none in the training or validation sets.
+
 ### Baseline, simple models and overfitting
 Validation set results (churn class):
 
@@ -143,3 +156,4 @@ Random forest importances (top five) and logistic regression coefficients. Coeff
 4. **Test rows (480):** used once, after the model and threshold were fixed. The scores were written to `outputs/test_scores.csv`.
 
 No imputer, scaler, encoder or threshold search saw test rows. The final model was not refitted on training and validation rows together, so the test scores come from the same model that was chosen on validation.
+
