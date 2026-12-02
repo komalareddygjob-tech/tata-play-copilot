@@ -158,3 +158,44 @@ Random forest importances (top five) and logistic regression coefficients. Coeff
 
 No imputer, scaler, encoder or threshold search saw test rows. The final model was not refitted on training and validation rows together, so the test scores come from the same model that was chosen on validation.
 
+## Part C: Segments, Spend Model and Revenue at Risk
+
+### K-means: choosing K
+Features: `tenure_months`, `hours_watched_per_week`, `monthly_recharge_inr` for all 2,400 subscribers, standardised with `StandardScaler`. KMeans used `n_init=10, random_state=42`.
+
+| K | Inertia | Silhouette |
+|---|---|---|
+| 2 | 3728.2 | 0.420 |
+| 3 | 2813.0 | 0.346 |
+| 4 | 2193.9 | 0.340 |
+| 5 | 1781.1 | 0.343 |
+| 6 | 1502.5 | 0.344 |
+| 7 | 1292.8 | 0.364 |
+| 8 | 1191.4 | 0.336 |
+
+Inertia drops steeply up to K=4 and more gently afterwards, so the elbow is at about K=4. Silhouette is almost the same for K=3, 4 and 5 (0.340 to 0.346), so it does not separate them. I chose **K=4** because it sits at the elbow and gives four groups the retention desk can act on.
+
+K=8 always has lower inertia than K=2 because more centroids sit closer to the points, so inertia falls with every extra cluster and cannot choose K by itself. K=2 has the best silhouette here because the data splits into two broad groups (short-tenure versus long-tenure), which is too coarse to be useful. Neither number alone picks K, so the elbow, the silhouette and business meaning must be read together.
+
+### Segment profiles (K=4)
+Churn was used only to describe the segments, never to build them. Cluster numbers are only labels and carry no order.
+
+| Segment id | Name | Size | Mean tenure (months) | Mean hours/week | Mean recharge (INR) | Churn rate | Recommended action |
+|---|---|---|---|---|---|---|---|
+| 3 | At-Risk | 784 | 6.32 | 14.85 | 513.51 | 33% | Early-life onboarding calls and retention offers in the first months. |
+| 2 | Premium | 480 | 34.20 | 33.64 | 942.32 | 11% | Protect with loyalty rewards and priority support. |
+| 1 | Engaged Mid-Value | 543 | 34.16 | 22.24 | 559.73 | 13% | Offer upgrades to higher plans and add-ons. |
+| 0 | Light Viewers | 593 | 23.58 | 7.08 | 301.33 | 22% | Promote content and channels to raise engagement. |
+
+### Assigning a new subscriber by hand
+New subscriber: tenure 4 months, 15 hours per week, monthly recharge INR 520. After scaling with the fitted scaler: (-1.206, -0.323, -0.143). Euclidean distance to each centroid:
+
+| Segment | Distance |
+|---|---|
+| 3 At-Risk | 0.153 |
+| 0 Light Viewers | 1.708 |
+| 1 Engaged Mid-Value | 2.094 |
+| 2 Premium | 3.117 |
+
+The nearest centroid is At-Risk (segment 3), and `kmeans.predict` gives the same segment. The assignments for all 2,400 subscribers are in `outputs/segments.csv`.
+
