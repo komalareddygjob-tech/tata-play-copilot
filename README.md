@@ -199,3 +199,49 @@ New subscriber: tenure 4 months, 15 hours per week, monthly recharge INR 520. Af
 
 The nearest centroid is At-Risk (segment 3), and `kmeans.predict` gives the same segment. The assignments for all 2,400 subscribers are in `outputs/segments.csv`.
 
+### Collinearity
+Correlation between the four viewing features (subscribers, all 2,400 rows):
+
+| | hours_watched | hd_hours | sports_hours | channels_watched |
+|---|---|---|---|---|
+| hours_watched_per_week | 1.000 | 0.979 | 0.947 | 0.938 |
+| hd_hours_per_week | 0.979 | 1.000 | 0.927 | 0.921 |
+| sports_hours_per_week | 0.947 | 0.927 | 1.000 | 0.891 |
+| channels_watched | 0.938 | 0.921 | 0.891 | 1.000 |
+
+Pairs with absolute correlation above 0.9: hours–HD (0.979), hours–sports (0.947), hours–channels (0.938), HD–sports (0.927) and HD–channels (0.921). Sports–channels (0.891) is below the line.
+
+### Spend model: predicting next-cycle recharge
+Only subscribers with `churned = 0` were used (1,508 training and 378 test rows, `train_test_split(test_size=0.2, random_state=42)`). Each model is a pipeline of `StandardScaler` and the regressor. The regularised models were tuned with `GridSearchCV(cv=5, scoring="r2")` over alpha in {0.001, 0.01, 0.1, 0.5, 1, 2, 3, 10, 30, 100}.
+
+| Model | Best alpha | CV R² | Test R² | Test MAE (INR) | Test RMSE (INR) |
+|---|---|---|---|---|---|
+| Linear regression | - | - | 0.993 | 20.16 | 24.70 |
+| Ridge | 0.01 | 0.994 | 0.993 | 20.16 | 24.70 |
+| Lasso | 0.1 | 0.994 | 0.993 | 20.11 | 24.65 |
+
+All three models predict almost equally well on the test set, so accuracy does not separate them.
+
+**Lasso's zero coefficients:** `tenure_months`, `hours_watched_per_week` and `channels_watched` are exactly zero. Lasso penalises the absolute size of each coefficient, so when several features carry the same information it keeps the one that explains the most and sets the others to zero. `hours_watched_per_week` is the most redundant of the viewing features, because HD, sports and channels together already carry its information, so it is the one that gets dropped. (`tenure_months` also drops out, which reflects its small effect once monthly recharge is in the model.)
+
+### Stability of coefficients
+Five 80% subsamples of the training rows (`sample(frac=0.8, random_state=k)`, k = 0 to 4) were each fitted with linear regression and with Ridge (alpha=30). Coefficient of `hours_watched_per_week` on standardised data:
+
+| Fit | Linear regression | Ridge (alpha=30) |
+|---|---|---|
+| 1 | -5.73 | 13.26 |
+| 2 | -1.71 | 15.55 |
+| 3 | -4.84 | 13.58 |
+| 4 | -7.74 | 13.02 |
+| 5 | -4.73 | 13.79 |
+| Population std (ddof=0) | 1.95 | 0.90 |
+
+The linear coefficient changes sign between subsamples, and its size moves by several units, while the Ridge coefficient stays between 13 and 16. When features are correlated, the model can split credit between them in many ways, and a small change in the data changes which split it picks. Ridge's penalty holds the coefficients in check and makes them stable. So you can trust the model's predictions, but not the individual coefficients of correlated features.
+
+### Revenue at risk
+Predictions use the Ridge pipeline on the 480 test subscribers from Part B, including those who left. `revenue_at_risk_inr = churn_probability × predicted_next_recharge_inr`. The 15 highest are in `outputs/retention_priority.csv`.
+
+- Sum of revenue at risk across the 15: INR 8,689.90
+- Churned among the 15: 12 of 15 (base rate 21%)
+
+This list is built from test-set subscribers whose outcome is already known, so it illustrates the method and is not a forward-looking evaluation.
