@@ -53,10 +53,11 @@ python part_c_2.py
 python llm_demo.py
 python ticket_classifier.py
 python ticket_extractor.py
+python policy_rag.py
+python retention_briefs.py
 ```
 
-Part D Tasks 3 to 5 add further scripts; their commands are listed in the Part D section below.
-
+Part D commands are listed in the Part D section below.
 
 ## Part A: Store and query
 
@@ -90,9 +91,11 @@ To find the top spender per city, use `ROW_NUMBER()`. `RANK()` and `DENSE_RANK()
 ### Missing values
 
 No missing value was filled in Part A. Imputation belongs in the Part B pipeline, after the train/test split, so that test rows cannot affect the fill values.
+
 ## Part B: Churn Prediction
 
 ### Framing
+
 | Question | Answer |
 |---|---|
 | Decision the prediction drives | Which subscribers get a retention offer before April 2026 |
@@ -104,16 +107,17 @@ No missing value was filled in Part A. Imputation belongs in the Part B pipeline
 Class balance: 514 of 2,400 subscribers churn (21.42%).
 
 ### Split
+
 The training set fits the models and preprocessing. The validation set compares models and chooses thresholds. The test set is used only once, at the end, to report the selected model's result.
 
 ### Leakage
+
 Leakage experiment (RandomForest, n_estimators=100, random_state=42, validation set, default 0.5 threshold):
 
 | Features | Accuracy | Churn F1 |
 |---|---|---|
 | With `closure_request_logged` and `next_cycle_recharge_inr` | 0.983 | 0.961 |
 | Without them (used in the model) | 0.823 | 0.509 |
-
 
 ### Preprocessing
 
@@ -125,6 +129,7 @@ One `ColumnTransformer` handles all features: numeric columns get median imputat
 - Missing values after the transform: none in the training or validation sets.
 
 ### Baseline, simple models and overfitting
+
 Validation set results (churn class):
 
 | Model | Train acc | Val acc | Precision | Recall | Val F1 |
@@ -150,7 +155,9 @@ Decision tree depth sweep:
 | 10 | 0.957 | 0.440 |
 
 Training accuracy keeps rising with depth while validation F1 peaks at depth 6 and then falls, so the widening gap shows the tree is memorising training rows instead of learning patterns that carry over to new subscribers. A greedy tree picks the best split at each node with no look-ahead and keeps splitting until the leaves are nearly pure, so deep down it fits noise in tiny groups of rows.
+
 ### Cross-validated tuning
+
 Grid searches used 5-fold stratified cross-validation on the training rows only. The validation and test sets were not used for tuning.
 
 | Model | Grid | Best parameters | Mean CV F1 (std) |
@@ -159,7 +166,9 @@ Grid searches used 5-fold stratified cross-validation on the training rows only.
 | Random forest | n_estimators in {50, 100, 150}, max_depth in {3, 4, 5, 6, 8}, max_features in {3, 4, 5} (45 combinations, 225 fits) | max_depth = 8, max_features = 5, n_estimators = 100 | 0.434 (0.060) |
 
 Cross-validation averages over five different slices of the training data, so the score is less dependent on one lucky or unlucky split. The forest's larger standard deviation shows its score varies more between folds.
+
 ### Threshold choice and test result
+
 Thresholds from 0.10 to 0.90 in steps of 0.05 were tried on the validation set. The cheapest threshold for each model was:
 
 | Model | Validation threshold | Validation cost (INR) |
@@ -180,8 +189,8 @@ The selected random forest meets all three test bars: cost INR 54,600 is below t
 
 **Why the random forest:** It had the lower validation cost (INR 51,900 against INR 56,400), and that choice was made on validation only, before the test set was used. It also clears all three test bars. The logistic regression would have been INR 3,600 cheaper on the test set, but choosing it for that reason would mean selecting on the test set. The logistic regression is easier to explain, because each coefficient gives a direction the retention desk can act on, while the forest gives only importance rankings, so its findings should be shown alongside the coefficients.
 
-
 ### Feature readings
+
 Random forest importances (top five) and logistic regression coefficients. Coefficients are per one standard deviation change, because the features are scaled.
 
 | Feature | Random forest importance | Logistic regression coefficient | Business reading |
@@ -194,6 +203,7 @@ Random forest importances (top five) and logistic regression coefficients. Coeff
 | num__n_failed_6m | not in top five | +0.21 | More failed recharges go with higher churn risk, which points to payment friction. |
 
 ### Order in which the data was used
+
 1. **Split first:** 20% of the rows (480 subscribers) were set aside as the test set before any modelling. They were not used for any other purpose.
 2. **Training rows (1,440):** the imputers, scalers and encoders were fitted here, and the grid searches ran cross-validation within these rows only.
 3. **Validation rows (480):** the model and alert threshold were chosen here, by cost.
@@ -204,6 +214,7 @@ No imputer, scaler, encoder or threshold search saw test rows. The final model w
 ## Part C: Segments, Spend Model and Revenue at Risk
 
 ### K-means: choosing K
+
 Features: `tenure_months`, `hours_watched_per_week`, `monthly_recharge_inr` for all 2,400 subscribers, standardised with `StandardScaler`. KMeans used `n_init=10, random_state=42`.
 
 | K | Inertia | Silhouette |
@@ -221,6 +232,7 @@ Inertia drops steeply up to K=4 and more gently afterwards, so the elbow is at a
 K=8 always has lower inertia than K=2 because more centroids sit closer to the points, so inertia falls with every extra cluster and cannot choose K by itself. K=2 has the best silhouette here because the data splits into two broad groups (short-tenure versus long-tenure), which is too coarse to be useful. Neither number alone picks K, so the elbow, the silhouette and business meaning must be read together.
 
 ### Segment profiles (K=4)
+
 Churn was used only to describe the segments, never to build them. Cluster numbers are only labels and carry no order.
 
 | Segment id | Name | Size | Mean tenure (months) | Mean hours/week | Mean recharge (INR) | Churn rate | Recommended action |
@@ -231,6 +243,7 @@ Churn was used only to describe the segments, never to build them. Cluster numbe
 | 0 | Light Viewers | 593 | 23.58 | 7.08 | 301.33 | 22% | Promote content and channels to raise engagement. |
 
 ### Assigning a new subscriber by hand
+
 New subscriber: tenure 4 months, 15 hours per week, monthly recharge INR 520. After scaling with the fitted scaler: (-1.206, -0.323, -0.143). Euclidean distance to each centroid:
 
 | Segment | Distance |
@@ -243,6 +256,7 @@ New subscriber: tenure 4 months, 15 hours per week, monthly recharge INR 520. Af
 The nearest centroid is At-Risk (segment 3), and `kmeans.predict` gives the same segment. The assignments for all 2,400 subscribers are in `outputs/segments.csv`.
 
 ### Collinearity
+
 Correlation between the four viewing features (subscribers, all 2,400 rows):
 
 | | hours_watched | hd_hours | sports_hours | channels_watched |
@@ -255,6 +269,7 @@ Correlation between the four viewing features (subscribers, all 2,400 rows):
 Pairs with absolute correlation above 0.9: hours–HD (0.979), hours–sports (0.947), hours–channels (0.938), HD–sports (0.927) and HD–channels (0.921). Sports–channels (0.891) is below the line.
 
 ### Spend model: predicting next-cycle recharge
+
 Only subscribers with `churned = 0` were used (1,508 training and 378 test rows, `train_test_split(test_size=0.2, random_state=42)`). Each model is a pipeline of `StandardScaler` and the regressor. The regularised models were tuned with `GridSearchCV(cv=5, scoring="r2")` over alpha in {0.001, 0.01, 0.1, 0.5, 1, 2, 3, 10, 30, 100}.
 
 | Model | Best alpha | CV R² | Test R² | Test MAE (INR) | Test RMSE (INR) |
@@ -268,6 +283,7 @@ All three models predict almost equally well on the test set, so accuracy does n
 **Lasso's zero coefficients:** `tenure_months`, `hours_watched_per_week` and `channels_watched` are exactly zero. Lasso penalises the absolute size of each coefficient, so when several features carry the same information it keeps the one that explains the most and sets the others to zero. `hours_watched_per_week` is the most redundant of the viewing features, because HD, sports and channels together already carry its information, so it is the one that gets dropped. (`tenure_months` also drops out, which reflects its small effect once monthly recharge is in the model.)
 
 ### Stability of coefficients
+
 Five 80% subsamples of the training rows (`sample(frac=0.8, random_state=k)`, k = 0 to 4) were each fitted with linear regression and with Ridge (alpha=30). Coefficient of `hours_watched_per_week` on standardised data:
 
 | Fit | Linear regression | Ridge (alpha=30) |
@@ -282,43 +298,38 @@ Five 80% subsamples of the training rows (`sample(frac=0.8, random_state=k)`, k 
 The linear coefficient changes sign between subsamples, and its size moves by several units, while the Ridge coefficient stays between 13 and 16. When features are correlated, the model can split credit between them in many ways, and a small change in the data changes which split it picks. Ridge's penalty holds the coefficients in check and makes them stable. So you can trust the model's predictions, but not the individual coefficients of correlated features.
 
 ### Revenue at risk
+
 Predictions use the Ridge pipeline on the 480 test subscribers from Part B, including those who left. `revenue_at_risk_inr = churn_probability × predicted_next_recharge_inr`. The 15 highest are in `outputs/retention_priority.csv`.
 
 - Sum of revenue at risk across the 15: INR 8,689.90
 - Churned among the 15: 12 of 15 (base rate 21%)
 
-
 ## Part D: Language-model tools
 
-### Task 1: `llm_client.py`
+### Task 1: Reliable client (`llm_client.py`)
 
-`call_llm(messages, temperature=0.0, max_tokens=300)` sends a chat request with the `openai/gpt-4o-mini` model and returns the reply text. By default it calls `mock_llm.post`, so no API key or network is needed.
+`call_llm(messages, temperature=0.0, max_tokens=300)` sends a chat request with the `openai/gpt-4o-mini` model and returns the reply text only on HTTP 200.
 
-#### Modes
 - **Default (mock):** requests go to the offline `mock_llm.post`. No internet or key is needed.
-- **Live:** run with `LLM_MODE=live`. The same payload is sent with `requests.post` to the OpenRouter endpoint. The key is read from the `OPENROUTER_API_KEY` environment variable and is never stored in a file.
+- **Live mode:** set `LLM_MODE=live` and `OPENROUTER_API_KEY=<your key>` in the environment. The same function then sends the same payload with `requests.post` to the real endpoint. No key is stored in any file.
+- **Retries:** HTTP 429 only, at most 3 retries, waiting `BASE_DELAY * 2**n` seconds before retry n (`BASE_DELAY = 0.05`).
+- **Errors:** `LLMError` is raised at once, with no retry, for 400, 401 and 404, and for any other error status.
+- **Truncation:** a `finish_reason` of "length" is logged as a warning.
 
-#### Behaviour
-- Retries only on HTTP 429: at most 3 retries, waiting `BASE_DELAY * 2**n` (`BASE_DELAY = 0.05`).
-- Raises `LLMError` at once for 400, 401 and 404, and for any other error status.
-- A `finish_reason` of "length" is logged as a warning.
-
-#### Demo results (`python llm_demo.py`)
+Demonstrations (`python llm_demo.py`, `mock_llm.reset()` before each):
 
 | Demo | Result |
 |---|---|
-| (a) Authorization and URL | No Authorization header gives HTTP 401. A wrong URL gives HTTP 404. |
-| (b) `max_tokens=3` | `finish_reason: length`, text `'I am'`, with a warning logged |
-| (c) Memory | Alone: "I do not know your name." With history: "Your name is Asha." |
-| (d) 30 calls with retry | 33 calls to post, 3 rate-limited responses recovered |
+| (a) Authorization and URL | No Authorization header gives 401. A wrong URL gives 404. |
+| (b) `max_tokens=3` | `finish_reason: length`, text `'I am'`, warning logged |
+| (c) Memory | Alone: "I do not know your name." With the earlier turn: "Your name is Asha." |
+| (d) 30 calls with retry | 33 calls to `post`, 3 rate-limited responses recovered |
 
----
+`test_llm_client.py` uses fake responses. It checks 401, 404, 429 (always failing, and recovered) and "length", and all five checks PASS.
 
-### Task 2: Ticket classifier
+### Task 2: Ticket classifier (`ticket_classifier.py`)
 
-Run: `python ticket_classifier.py`
-
-Readable tickets: 146
+Readable tickets: 146. Rate limits recovered: 18 per prompt.
 
 | Prompt | Valid | Correct | Accuracy |
 |---|---|---|---|
@@ -326,39 +337,91 @@ Readable tickets: 146
 | Zero-shot | 146 of 146 | 123 | 84.25% |
 | Few-shot | 146 of 146 | 142 | 97.26% |
 
-Rate limits recovered: 18 per prompt.
+Few-shot misses (each ticket mentions two intents):
+- T0041: true plan_change, predicted billing
+- T0094: true cancellation, predicted signal
+- T0110: true signal, predicted cancellation
+- T0136: true signal, predicted cancellation (same pattern as T0110: "I do not want to cancel" with a no-signal problem)
 
-**Few-shot misses (each ticket mentions two intents):**
-- T0041: plan_change, predicted billing. Recharge went through, and the subscriber wants to move to Premium.
-- T0094: cancellation, predicted signal. Cancellation is requested because the picture keeps freezing.
-- T0110: signal, predicted cancellation. "I do not want to cancel" is negated, but there is no signal.
-- T0136: signal, predicted cancellation. Same pattern as T0110.
+Fix: Add few-shot examples of tickets that mention two things, for example a billing remark next to a plan change, a reason given for cancelling, and a negated cancellation. Label each with the action the subscriber is asking for. Add a rule to the prompt: "Label the request, not the reason or background. A negated intent, such as 'I do not want to cancel', is not a cancellation request."
 
-**How to fix them:** Add few-shot examples of tickets that mix a service problem with a cancellation or billing mention, and label each with the core issue. Add a rule to the prompt that a negated intent ("I do not want to cancel") should not decide the label.
+Chain-of-thought: It is worth the extra tokens when a label needs several reasoning steps, such as weighing conflicting intents. It is not needed here, because the labels are short and few-shot already gets 97.26%.
 
-**When chain-of-thought is worth its extra tokens:** It helps when a label depends on several steps of reasoning, such as weighing competing intents or applying a multi-part policy. It is not needed here, because each ticket maps to one of a few labels and few-shot prompting already reaches 97.26%.
+### Task 3: Structured extraction (`ticket_extractor.py`)
 
----
+`TicketRecord` has an optional `subscriber_id`, a `category` (Literal), `urgency` (1 to 5) and `wants_refund`.
 
----
+Pydantic checks:
 
-### Task 3: Validated extraction with Pydantic
+| Input | Result |
+|---|---|
+| `urgency="3"` | converted to integer 3 |
+| `urgency=9` | `ValidationError`: field `urgency`, error type `less_than_equal` |
+| `category="refund"` | `ValidationError`: field `category`, error type `literal_error` |
 
-Run: `python ticket_extractor.py`
-Writes: `outputs/ticket_extractions.jsonl`
-Library versions: pydantic 2.14.4, langchain-core 1.8.4
+Run over all 150 tickets:
 
-| Check | result |
+| Outcome | Count |
 |---|---|
 | Valid on first attempt | 118 |
 | Valid after one retry | 28 |
-| `manual_review` | 4 |
-| First-attempt failures | 32 (invalid JSON: 16, schema breaks: 16) |
-| Rate limits recovered | 23 |
+| Valid after two retries | 0 |
+| manual_review | 4 |
+| First-attempt failures, total | 32 |
+| Not valid JSON | 16 |
+| Valid JSON that breaks the schema | 16 |
+| Rate-limited responses recovered | 23 |
 | Valid records with `wants_refund` true | 31 |
 | Valid records with null `subscriber_id` | 75 |
 
-**Production handling of `manual_review` tickets:** Send them to a human review queue with the ticket text and the validation errors attached, so an agent can fix the record by hand. Track how many arrive each day, because a rise in this count signals a prompt or model problem.
+The counts add up: 118 + 28 + 0 + 4 = 150, and 16 + 16 = 32 first-attempt failures. 28 retries fixed 28 of the 32 failures, and the other 4 went to manual_review.
 
----
+In production, a `manual_review` ticket goes to a human agent's queue with its raw text kept. The pipeline raises an alert if the volume of such tickets rises.
 
+### Task 4: Retrieval-augmented assistant (`policy_rag.py`)
+
+Embedding function: ONNXMiniLM_L6_V2. Collection: in-memory Chroma, cosine distance, similarity = 1 minus distance.
+
+| Item | Result |
+|---|---|
+| Chunks (size 400, overlap 60) | 13: cancellation 2, plan change 3, recharge and refund 3, retention offers 3, technical support 2 |
+| Correct file in top 3 | 12 of 12 |
+| Correct file at top 1 | 12 of 12 |
+| Top-1 similarity, 12 answerable | 0.334 to 0.637 (mean 0.514) |
+| Top-1 similarity, 4 unanswerable | 0.069, -0.047, 0.295, 0.304 |
+| Keyword baseline, top-1 correct | 9 of 12 |
+| Rejection threshold | 0.32 |
+| Margin | Lowest answerable 0.334, highest unanswerable 0.304 (gap 0.03) |
+| Grounded answers with expected fact | 12 of 12 |
+| Unanswerable getting the fallback sentence | 4 of 4 |
+| Distinct ungrounded answers | 1 |
+| Chunk size 200, overlap 30 | 25 chunks; fact in top 3 chunks 11 of 12; grounded answers with fact 8 of 12 |
+
+Embeddings match questions to policy text by meaning, so they found the correct file for all 12 answerable questions. Keyword counting needs the same words and got 9 of 12. The highest-scoring unanswerable question reached 0.304, just below the 0.32 threshold, so it was correctly rejected.
+
+### Task 5: Retention Copilot (`retention_briefs.py`, `copilot.build_brief`)
+
+All 15 of 15 briefs are valid, and each one passes the rule check.
+
+| Risk band | Count |
+|---|---|
+| High | 13 |
+| Medium | 2 (TP01548, TP01015) |
+
+| Rule (applied in order, High subscribers only) | Offer | Count |
+|---|---|---|
+| 3 or more failed recharges | Auto-renew setup call and 7 day grace extension | 4 |
+| Else tenure 12 months or more | 15 percent loyalty discount on the next three recharges | 4 |
+| Else | Free add-on pack for 2 months | 5 |
+| Medium | No retention offer applies; keep monitoring the account | 2 |
+
+### Commands for Part D
+
+```bash
+python llm_demo.py
+python test_llm_client.py
+python ticket_classifier.py
+python ticket_extractor.py
+python policy_rag.py
+python retention_briefs.py
+```
