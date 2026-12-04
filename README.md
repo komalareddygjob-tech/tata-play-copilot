@@ -303,6 +303,8 @@ Predictions use the Ridge pipeline on the 480 test subscribers from Part B, incl
 
 - Sum of revenue at risk across the 15: INR 8,689.90
 - Churned among the 15: 12 of 15 (base rate 21%)
+- This list is built from test-set subscribers whose outcome is already known, so it illustrates the method and is not a forward-looking evaluation.
+
 
 ## Part D: Language-model tools
 
