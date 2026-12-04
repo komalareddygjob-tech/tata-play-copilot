@@ -15,6 +15,48 @@
 | Parsed recharge_date as dates | recharges | all rows |
 
 Of the 366 non-numeric `amount_inr` values, 2 belonged to orphan subscribers that were removed first, so 364 were rebuilt.
+
+## Overview
+
+Tata Play loses a share of its satellite TV and broadband subscribers every month, and the retention desk has no reliable way to see who is about to cancel or how much revenue each at-risk subscriber represents. This repository is a Subscriber Retention & Support Copilot built on synthetic data. It cleans the raw exports into a SQLite database (Part A), predicts April 2026 cancellations (Part B), segments subscribers and ranks revenue at risk (Part C), and runs language-model tools for ticket classification, ticket extraction, policy questions and retention briefs (Part D).
+
+## Reproduce
+
+Requirements: Python 3.11, SQLite 3.25 or newer.
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python generate_data.py
+```
+
+The last line printed by `generate_data.py` must be:
+
+```
+generated: subscribers=2415 recharges_raw=13055 tickets=150 policy_files=5
+```
+
+Then run the scripts in this order:
+
+```bash
+python audit.py
+python clean.py
+python load_db.py
+python part_b_1.py
+python part_b_2.py
+python part_b_3.py
+python part_b_4.py
+python part_b_5.py
+python part_c_1.py
+python part_c_2.py
+python llm_demo.py
+python ticket_classifier.py
+```
+
+Part D Tasks 3 to 5 add further scripts; their commands are listed in the Part D section below.
+
+
 ## Part A: Store and query
 
 ### Q1: Revenue by plan (successful recharges)
@@ -245,12 +287,77 @@ Predictions use the Ridge pipeline on the 480 test subscribers from Part B, incl
 - Churned among the 15: 12 of 15 (base rate 21%)
 
 
-## Part D, Task 1: Chat client with retry
+## Part D: Language-model tools
 
-`llm_client.py` sends chat requests to the API and returns the reply text.
+### Task 1: `llm_client.py`
 
-### Modes
+`call_llm(messages, temperature=0.0, max_tokens=300)` sends a chat request with the `openai/gpt-4o-mini` model and returns the reply text. By default it calls `mock_llm.post`, so no API key or network is needed.
+
+#### Modes
 - **Default (mock):** requests go to the offline `mock_llm.post`. No internet or key is needed.
 - **Live:** run with `LLM_MODE=live`. The same payload is sent with `requests.post` to the OpenRouter endpoint. The key is read from the `OPENROUTER_API_KEY` environment variable and is never stored in a file.
 
+#### Behaviour
+- Retries only on HTTP 429: at most 3 retries, waiting `BASE_DELAY * 2**n` (`BASE_DELAY = 0.05`).
+- Raises `LLMError` at once for 400, 401 and 404, and for any other error status.
+- A `finish_reason` of "length" is logged as a warning.
+
+#### Demo results (`python llm_demo.py`)
+
+| Demo | Result |
+|---|---|
+| (a) Authorization and URL | No Authorization header gives HTTP 401. A wrong URL gives HTTP 404. |
+| (b) `max_tokens=3` | `finish_reason: length`, text `'I am'`, with a warning logged |
+| (c) Memory | Alone: "I do not know your name." With history: "Your name is Asha." |
+| (d) 30 calls with retry | 33 calls to post, 3 rate-limited responses recovered |
+
+---
+
+### Task 2: Ticket classifier
+
+Run: `python ticket_classifier.py`
+
+Readable tickets: 146
+
+| Prompt | Valid | Correct | Accuracy |
+|---|---|---|---|
+| Weak | 0 of 146 | 0 | 0.00% |
+| Zero-shot | 146 of 146 | 123 | 84.25% |
+| Few-shot | 146 of 146 | 142 | 97.26% |
+
+Rate limits recovered: 18 per prompt.
+
+**Few-shot misses (each ticket mentions two intents):**
+- T0041: plan_change, predicted billing. Recharge went through, and the subscriber wants to move to Premium.
+- T0094: cancellation, predicted signal. Cancellation is requested because the picture keeps freezing.
+- T0110: signal, predicted cancellation. "I do not want to cancel" is negated, but there is no signal.
+- T0136: signal, predicted cancellation. Same pattern as T0110.
+
+**How to fix them:** Add few-shot examples of tickets that mix a service problem with a cancellation or billing mention, and label each with the core issue. Add a rule to the prompt that a negated intent ("I do not want to cancel") should not decide the label.
+
+**When chain-of-thought is worth its extra tokens:** It helps when a label depends on several steps of reasoning, such as weighing competing intents or applying a multi-part policy. It is not needed here, because each ticket maps to one of a few labels and few-shot prompting already reaches 97.26%.
+
+---
+
+---
+
+### Task 3: Validated extraction with Pydantic
+
+Run: `python ticket_extractor.py`
+Writes: `outputs/ticket_extractions.jsonl`
+Library versions: pydantic 2.14.4, langchain-core 1.8.4
+
+| Check | Your result |
+|---|---|
+| Valid on first attempt | 118 |
+| Valid after one retry | 28 |
+| `manual_review` | 4 |
+| First-attempt failures | 32 (invalid JSON: 16, schema breaks: 16) |
+| Rate limits recovered | 23 |
+| Valid records with `wants_refund` true | 31 |
+| Valid records with null `subscriber_id` | 75 |
+
+**Production handling of `manual_review` tickets:** Send them to a human review queue with the ticket text and the validation errors attached, so an agent can fix the record by hand. Track how many arrive each day, because a rise in this count signals a prompt or model problem.
+
+---
 
