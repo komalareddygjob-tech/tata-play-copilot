@@ -52,6 +52,7 @@ python part_c_1.py
 python part_c_2.py
 python llm_demo.py
 python ticket_classifier.py
+python ticket_extractor.py
 ```
 
 Part D Tasks 3 to 5 add further scripts; their commands are listed in the Part D section below.
@@ -347,7 +348,7 @@ Run: `python ticket_extractor.py`
 Writes: `outputs/ticket_extractions.jsonl`
 Library versions: pydantic 2.14.4, langchain-core 1.8.4
 
-| Check | Your result |
+| Check | result |
 |---|---|
 | Valid on first attempt | 118 |
 | Valid after one retry | 28 |
