@@ -427,3 +427,9 @@ python ticket_extractor.py
 python policy_rag.py
 python retention_briefs.py
 ```
+## Limitations and Next Steps
+
+- The churn and spend models use the synthetic data from `generate_data.py`, so results may not transfer to real Tata Play subscribers.
+- The priority list uses test-set subscribers with known outcomes, so it shows the method rather than a live forecast.
+- Linear regression coefficients are unstable under correlated features; Ridge is more reliable for interpretation.
+- Next steps: validate on real billing data, retune the risk band cut-offs, and monitor the LLM briefs for accuracy.
